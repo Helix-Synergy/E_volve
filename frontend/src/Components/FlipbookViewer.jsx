@@ -4,11 +4,8 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-// Configure pdfjs worker to load locally via Vite (most reliable method for React 18+)
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
+// Configure pdfjs worker to load via unpkg CDN (bypasses static host MIME type errors for .mjs files)
+pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 // Page wrapper for HTMLFlipBook
 const PageWrapper = React.forwardRef(({ pageNumber, width }, ref) => {
