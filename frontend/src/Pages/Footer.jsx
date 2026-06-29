@@ -20,16 +20,27 @@ const Footer = () => {
   const [visitorCount, setVisitorCount] = useState(null);
 
   useEffect(() => {
-    const incrementVisitor = async () => {
+    const fetchVisitorCount = async () => {
       try {
         const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
-        const res = await axios.get(`${API_BASE}/api/visitors/increment`);
+        const hasVisited = sessionStorage.getItem("hasVisited");
+        
+        let res;
+        if (!hasVisited) {
+          // First time this session, increment
+          res = await axios.get(`${API_BASE}/api/visitors/increment`);
+          sessionStorage.setItem("hasVisited", "true");
+        } else {
+          // Already visited, just fetch current count
+          res = await axios.get(`${API_BASE}/api/visitors`);
+        }
+        
         setVisitorCount(res.data.count);
       } catch (err) {
-        console.error("Failed to increment visitor count", err);
+        console.error("Failed to fetch visitor count", err);
       }
     };
-    incrementVisitor();
+    fetchVisitorCount();
   }, []);
 
   return (
