@@ -330,7 +330,6 @@ const promises = [
 
       {/* ── Global keyframes ─────────────────── */}
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
 
         @keyframes floatUp {
           0%,100% { transform: translateY(0) scale(1);   opacity: 0.7; }
