@@ -1,11 +1,11 @@
-const express=require("express");
-const app=express();
-const dotenv=require("dotenv");
+const express = require("express");
+const app = express();
+const dotenv = require("dotenv");
 dotenv.config();
-const cors=require("cors")
-const signuprouter=require("./router/routers")
+const cors = require("cors")
+const signuprouter = require("./router/routers")
 // db connection
-const connectDB=require("./config/db");
+const connectDB = require("./config/db");
 connectDB();
 // middleware
 app.use(express.json());
@@ -32,10 +32,10 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 
 // routes
-app.use("/auth",signuprouter);
+app.use("/auth", signuprouter);
 const magazineRoutes = require("./router/magazineRoutes");
 app.use("/auth/magazines", magazineRoutes);
 const visitorRoutes = require("./router/visitorRoutes");
@@ -46,4 +46,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "Internal Server Error", error: err.message });
 });
 // server
-app.listen(process.env.PORT,()=>{console.log("Sever is running")})
+app.listen(process.env.PORT, () => { console.log("Sever is running") })
