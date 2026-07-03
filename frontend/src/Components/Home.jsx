@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from "react-router-dom";
+import axios from "axios";
 import { FaBook, FaFlask, FaLaptopCode, FaHeartbeat, FaUserGraduate, FaGlobe } from "react-icons/fa";
 // import { FaLock, FaStar, FaLightbulb, FaUniversalAccess, FaAward } from "react-icons/fa";
 import { FaLock, FaStar, FaLightbulb, FaAward,FaEdit, FaEnvelope } from "react-icons/fa";
@@ -217,10 +218,33 @@ const BentoTile = ({ s, i }) => {
 
 const Home = () => {
   const [currentCoverIndex, setCurrentCoverIndex] = useState(0);
-  const coverImages = [
+  const [coverImages, setCoverImages] = useState([
     "/Images/QuantumChronicles.jpg",
     "/Images/ScienceAndTechnology.jpg"
-  ];
+  ]);
+
+  useEffect(() => {
+    const fetchMagazines = async () => {
+      try {
+        const API_BASE = import.meta.env.VITE_API_URL || "https://api.evolvemagazine.online";
+        const res = await axios.get(`${API_BASE}/auth/magazines/EVolve`);
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const fetchedCovers = res.data.map(mag => {
+            if (mag.coverImageUrl) return mag.coverImageUrl;
+            if (mag.pdfUrl) return mag.pdfUrl.replace(/\.pdf$/i, '.jpg');
+            return null;
+          }).filter(Boolean);
+          
+          if (fetchedCovers.length > 0) {
+            setCoverImages(fetchedCovers);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch featured magazines", error);
+      }
+    };
+    fetchMagazines();
+  }, []);
   
   const handlePrevCover = () => setCurrentCoverIndex(prev => prev === 0 ? coverImages.length - 1 : prev - 1);
   const handleNextCover = () => setCurrentCoverIndex(prev => prev === coverImages.length - 1 ? 0 : prev + 1);
