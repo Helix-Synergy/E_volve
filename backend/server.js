@@ -1,49 +1,63 @@
 const express = require("express");
-const app = express();
 const dotenv = require("dotenv");
+const cors = require("cors");
 dotenv.config();
-const cors = require("cors")
-const signuprouter = require("./router/routers")
-// db connection
+
+const app = express();
+const PORT = process.env.PORT || 5000;
 const connectDB = require("./config/db");
-connectDB();
-// middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-const allowedOrigins = [
-  'https://admin.octacrestcorporate.com',
-  'https://evolvemagazine.online',
-  'http://localhost:5173',
-  'http://localhost:3000'
-];
-
-const corsOptions = {
-  origin: function (origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('CORS policy violation: origin not allowed'));
-    }
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
-  credentials: true,
-};
-
-app.use(cors(corsOptions));
-app.options(/.*/, cors(corsOptions));
-
-// routes
-app.use("/auth", signuprouter);
+const signupRouter = require("./router/routers");
 const magazineRoutes = require("./router/magazineRoutes");
-app.use("/auth/magazines", magazineRoutes);
 const visitorRoutes = require("./router/visitorRoutes");
+
+const defaults = [
+  "https://admin.octacrestcorporate.com",
+  "https://evolvemagazine.online",
+  "http://localhost:5173",
+  "http://localhost:3000"
+];
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || defaults.join(","))
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("CORS policy violation: origin not allowed"));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "Accept", "X-Admin-Api-Key"],
+  credentials: true
+}));
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+app.use("/auth", signupRouter);
+app.use("/auth/magazines", magazineRoutes);
 app.use("/api/visitors", visitorRoutes);
 
+app.get("/", (req, res) => res.send("E-Volve API is running."));
+
 app.use((err, req, res, next) => {
-  console.error("Global Error Handler:", JSON.stringify(err, null, 2), err.message, err.stack);
-  res.status(500).json({ message: "Internal Server Error", error: err.message });
+  if (err && err.message === "CORS policy violation: origin not allowed") {
+    return res.status(403).json({ message: "Origin not allowed." });
+  }
+  if (err && err.name === "MulterError") {
+    return res.status(400).json({ message: "Upload rejected.", code: err.code });
+  }
+  if (err && err.message === "Only a PDF file is allowed.") {
+    return res.status(400).json({ message: err.message });
+  }
+  console.error("Request error:", err.message);
+  return res.status(500).json({ message: "Internal server error." });
 });
-// server
-app.listen(process.env.PORT, () => { console.log("Sever is running") })
+
+async function startServer() {
+  try {
+    await connectDB();
+    app.listen(PORT, () => console.log(`E-Volve API listening on port ${PORT}`));
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+}
+startServer();
