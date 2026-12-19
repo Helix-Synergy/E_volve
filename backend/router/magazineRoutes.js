@@ -1,94 +1,87 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
+const path = require('path');
 const cloudinary = require('cloudinary').v2;
 const Magazine = require('../model/Magazine');
+const requireAdmin = require('../middleware/requireAdmin');
 
-// Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// Configure Multer to use Memory Storage
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, cb) {
+    if (path.extname(file.originalname).toLowerCase() !== '.pdf' || file.mimetype !== 'application/pdf') {
+      return cb(new Error('Only a PDF file is allowed.'));
+    }
+    return cb(null, true);
+  }
+});
 
-// @route POST /api/magazines/upload
-// @desc Upload a new magazine PDF
-router.post('/upload', upload.single('pdfFile'), async (req, res, next) => {
+router.post('/upload', requireAdmin, upload.single('pdfFile'), async (req, res) => {
   try {
-    const { title, vertical, coverImageUrl } = req.body;
-    
-    if (!req.file) {
-      return res.status(400).json({ message: 'No PDF file uploaded' });
+    const { title, vertical, coverImageUrl } = req.body || {};
+    if (!req.file || !req.file.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+      return res.status(400).json({ message: 'A valid PDF file is required.' });
+    }
+    if (typeof title !== 'string' || !title.trim() || title.length > 200) {
+      return res.status(400).json({ message: 'A title of at most 200 characters is required.' });
+    }
+    if (coverImageUrl && !/^https:\/\//i.test(coverImageUrl)) {
+      return res.status(400).json({ message: 'Cover image URL must use HTTPS.' });
     }
 
-    // Upload to Cloudinary via upload_stream
     const uploadStream = cloudinary.uploader.upload_stream(
-      {
-        folder: 'magazines',
-        resource_type: 'auto'
-      },
+      { folder: 'magazines', resource_type: 'raw', format: 'pdf' },
       async (error, result) => {
         if (error) {
-          console.error("Cloudinary Upload Error:", error);
-          return res.status(500).json({ message: 'Cloudinary Upload Failed', error: error.message });
+          console.error('Cloudinary upload failed:', error.message);
+          return res.status(502).json({ message: 'Magazine file upload failed.' });
         }
-
         try {
-          // Save to database
-          const newMagazine = new Magazine({
-            title,
-            vertical: vertical || 'EVolve',
+          const magazine = await Magazine.create({
+            title: title.trim(),
+            vertical: typeof vertical === 'string' && vertical.trim() ? vertical.trim() : 'EVolve',
             pdfUrl: result.secure_url,
-            coverImageUrl: coverImageUrl || '',
+            coverImageUrl: coverImageUrl || ''
           });
-
-          const savedMagazine = await newMagazine.save();
-          res.status(201).json({ message: 'Magazine uploaded successfully', magazine: savedMagazine });
+          return res.status(201).json({ message: 'Magazine uploaded successfully.', magazine });
         } catch (dbError) {
-          console.error("Database Save Error:", dbError);
-          res.status(500).json({ message: 'Database Save Failed' });
+          console.error('Magazine record save failed:', dbError.message);
+          return res.status(500).json({ message: 'Magazine record could not be saved.' });
         }
       }
     );
-
-    // End the stream with the file buffer
     uploadStream.end(req.file.buffer);
-
   } catch (error) {
-    console.error('Error in upload route:', error);
-    next(error);
+    console.error('Magazine upload failed:', error.message);
+    return res.status(500).json({ message: 'Magazine upload failed.' });
   }
 });
 
-// @route GET /api/magazines/:vertical
-// @desc Get all magazines for a specific vertical
 router.get('/:vertical', async (req, res) => {
   try {
     const magazines = await Magazine.find({ vertical: req.params.vertical }).sort({ createdAt: -1 });
-    res.status(200).json(magazines);
+    return res.status(200).json(magazines);
   } catch (error) {
-    console.error('Error fetching magazines:', error);
-    res.status(500).json({ message: 'Server Error' });
+    console.error('Magazine lookup failed:', error.message);
+    return res.status(500).json({ message: 'Server error.' });
   }
 });
 
-// @route DELETE /api/magazines/:id
-// @desc Delete a magazine
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    const magazine = await Magazine.findById(req.params.id);
-    if (!magazine) {
-      return res.status(404).json({ message: 'Magazine not found' });
-    }
-    await Magazine.findByIdAndDelete(req.params.id);
-    res.status(200).json({ message: 'Magazine deleted successfully' });
+    const magazine = await Magazine.findByIdAndDelete(req.params.id);
+    if (!magazine) return res.status(404).json({ message: 'Magazine not found.' });
+    return res.status(200).json({ message: 'Magazine deleted successfully.' });
   } catch (error) {
-    console.error('Error deleting magazine:', error);
-    res.status(500).json({ message: 'Server Error' });
+    console.error('Magazine deletion failed:', error.message);
+    return res.status(400).json({ message: 'Invalid magazine identifier.' });
   }
 });
 
